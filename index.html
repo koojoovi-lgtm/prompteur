@@ -31,12 +31,14 @@ button[aria-pressed=true]{background:#fff;color:#000}
 .tete h1{flex:1;margin:0;font-size:2rem;line-height:1.05;font-weight:800}
 #btn-aa{font-size:1.35rem;min-width:4.2rem;font-weight:800}
 label.lbl{display:block;font-weight:700;margin:.25rem 0 .5rem;font-size:1.1rem}
-#saisie{width:100%;min-height:42vh;resize:vertical;padding:1rem;border:2px solid var(--line);border-radius:16px;background:#0e0e0f;font-size:1.15rem;line-height:1.5}
+#saisie{width:100%;height:15rem;min-height:9rem;resize:vertical;padding:1rem;border:2px solid var(--line);border-radius:16px;background:#0e0e0f;font-size:1.15rem;line-height:1.5}
 #saisie::placeholder{color:#a1a1a6}
 #compte{color:var(--mut);margin:.6rem 0 1rem;font-size:1.05rem}
 .rangee{display:flex;flex-wrap:wrap;gap:.6rem}
 .rangee button{flex:1 1 9rem}
-#btn-lancer{font-size:1.35rem;min-height:4rem;flex-basis:100%}
+#btn-lancer,#btn-filmer-script{font-size:1.35rem;min-height:4rem;flex-basis:100%}
+a.bouton{display:flex;align-items:center;justify-content:center;min-height:4rem;flex-basis:100%;border-radius:14px;font-weight:700;font-size:1.35rem;text-decoration:none;background:var(--rec);color:#fff}
+a.bouton:focus-visible{outline:3px solid #fff;outline-offset:3px}
 h2{font-size:1.4rem;margin:2rem 0 .75rem}
 #liste{list-style:none;margin:0;padding:0;display:grid;gap:.6rem}
 #liste li{display:flex;gap:.5rem;align-items:stretch}
@@ -66,7 +68,7 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
 #etat span{background:rgba(0,0,0,.75);border-radius:10px;padding:.15rem .6rem;font-weight:800;font-size:1rem}
 #etat .r{background:var(--rec)}
 #decompte{position:absolute;left:0;right:0;top:0;height:calc(var(--st) + var(--zh));display:grid;place-items:center;font-size:min(40vw,13rem);font-weight:800;background:rgba(0,0,0,.6);z-index:4}
-#barre{position:absolute;left:0;right:0;bottom:0;z-index:5;padding:.6rem calc(var(--sr) + .6rem) calc(var(--sb) + .6rem) calc(var(--sl) + .6rem);background:rgba(0,0,0,.88);display:grid;gap:.5rem}
+#barre{position:absolute;left:0;right:0;top:calc(var(--st) + var(--zh));z-index:5;padding:.6rem calc(var(--sr) + .6rem) calc(var(--sb) + .6rem) calc(var(--sl) + .6rem);background:rgba(0,0,0,.88);display:grid;gap:.5rem}
 .ligne{display:flex;gap:.5rem}
 .ligne>button{flex:1 1 0;padding-inline:.4rem}
 #btn-lecture{flex:1.6 1 0;font-size:1.2rem}
@@ -102,6 +104,8 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
   <div id="compte"></div>
   <div class="rangee">
     <button id="btn-lancer" class="prim" type="button">Lancer le prompteur</button>
+    <button id="btn-filmer-script" class="rec" type="button">Filmer en lisant</button>
+    <a id="lien-filmer" class="bouton" hidden href="#" target="_blank" rel="noopener">Filmer en lisant</a>
     <button id="btn-coller" type="button">Coller</button>
     <button id="btn-nouveau" type="button">Nouveau script</button>
   </div>
@@ -211,7 +215,9 @@ function appliquerUI() { document.documentElement.style.fontSize = (18 * R.ui) +
 
 /* ----- Écran script ----- */
 const saisie = $('#saisie');
+function majLienFilmer() { const a = document.getElementById('lien-filmer'); if (a && !a.hidden) a.href = LIEN_CAMERA + '#script=' + encodeURIComponent(saisie.value); }
 function compter() {
+  majLienFilmer();
   const n = (saisie.value.match(/\S+/g) || []).length;
   $('#compte').textContent = n ? `${n} mots, environ ${fmtDuree(n / 150 * 60)} à voix normale` : 'Aucun texte pour l’instant';
 }
@@ -264,6 +270,17 @@ $('#btn-lancer').addEventListener('click', () => {
   ouvrirPrompteur();
 });
 
+/* Filmer depuis le premier écran : sur un lien qui bloque la caméra, ouvre directement la version caméra avec le script. */
+const pol = document.permissionsPolicy || document.featurePolicy;
+const camBloquee = window.top !== window.self || (pol && pol.allowsFeature && pol.allowsFeature('camera') === false);
+const lienFilmer = $('#lien-filmer');
+if (camBloquee && LIEN_CAMERA) { $('#btn-filmer-script').hidden = true; lienFilmer.hidden = false; majLienFilmer(); }
+$('#btn-filmer-script').addEventListener('click', () => {
+  clearTimeout(saveTimer); sauverScripts();
+  if (!saisie.value.trim()) { message('Collez d’abord un script.'); saisie.focus(); return; }
+  ouvrirPrompteur(); $('#btn-filmer').click();
+});
+
 /* ----- Prompteur ----- */
 const vue = $('#vue'), piste = $('#piste'), ecranP = $('#ecran-prompteur');
 let offset = 0, lecture = false, dernier = 0, raf = 0, verrou = null, decTimer = 0;
@@ -285,8 +302,9 @@ function mise() {
   s.setProperty('--mg', R.marge + '%');
   piste.style.fontSize = R.taille + 'px';
   const st = parseFloat(getComputedStyle(vue).paddingTop) || 0;
-  const dispo = window.innerHeight - $('#barre').offsetHeight - st;
-  s.setProperty('--zh', Math.max(hLigne() * 2, Math.min(window.innerHeight * R.zone / 100, dispo)) + 'px');
+  const H = Math.min(window.innerHeight, (window.visualViewport && window.visualViewport.height) || 1e9, screen.height || 1e9);
+  const dispo = H - $('#barre').offsetHeight - st - 8;
+  s.setProperty('--zh', Math.max(hLigne() * 2, Math.min(H * R.zone / 100, dispo)) + 'px');
   document.body.classList.toggle('miroir', R.miroir);
   $('#btn-miroir').setAttribute('aria-pressed', R.miroir);
   $('#v-val').textContent = R.vitesse; $('#t-val').textContent = R.taille;
