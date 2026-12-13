@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prompteur</title>
+<meta name="claude:search" content="Prompteur pour téléphone : on colle un script et le texte défile en gros caractères blancs sur fond noir, en haut de l'écran près de la caméra frontale. Réglages de vitesse, taille du texte, marge, miroir, compte à rebours, pause d'un tap, retour au début. Les scripts sont gardés sur le téléphone. Aussi appelé téléprompteur ou autocue.">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#fff;--mut:#d1d1d6;--surf:#1c1c1e;--btn:#2c2c2e;--line:#48484a;--rec:#ff3b30;--ok:#30d158;
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
+--ry:40px;--zh:50vh;font-size:18px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,textarea,input{font:inherit;color:inherit}
+button{min-height:3.1rem;padding:.55rem 1rem;border:2px solid transparent;border-radius:14px;background:var(--btn);font-weight:700;cursor:pointer;touch-action:manipulation}
+button:focus-visible,textarea:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button:active{filter:brightness(1.3)}
+button.prim{background:#fff;color:#000}
+button.rec{background:var(--rec);color:#fff}
+button.ghost{background:transparent;border-color:var(--line)}
+button[aria-pressed=true]{background:#fff;color:#000}
+[hidden]{display:none!important}
+
+/* ---------- Écran script ---------- */
+#ecran-script{max-width:780px;margin:0 auto;padding:calc(var(--st) + 1rem) calc(var(--sr) + 1rem) calc(var(--sb) + 2rem) calc(var(--sl) + 1rem)}
+.tete{display:flex;align-items:center;gap:.75rem;margin-bottom:1rem}
+.tete h1{flex:1;margin:0;font-size:2rem;line-height:1.05;font-weight:800}
+#btn-aa{font-size:1.35rem;min-width:4.2rem;font-weight:800}
+label.lbl{display:block;font-weight:700;margin:.25rem 0 .5rem;font-size:1.1rem}
+#saisie{width:100%;min-height:42vh;resize:vertical;padding:1rem;border:2px solid var(--line);border-radius:16px;background:#0e0e0f;font-size:1.15rem;line-height:1.5}
+#saisie::placeholder{color:#a1a1a6}
+#compte{color:var(--mut);margin:.6rem 0 1rem;font-size:1.05rem}
+.rangee{display:flex;flex-wrap:wrap;gap:.6rem}
+.rangee button{flex:1 1 9rem}
+#btn-lancer{font-size:1.35rem;min-height:4rem;flex-basis:100%}
+h2{font-size:1.4rem;margin:2rem 0 .75rem}
+#liste{list-style:none;margin:0;padding:0;display:grid;gap:.6rem}
+#liste li{display:flex;gap:.5rem;align-items:stretch}
+#liste .ouvrir{flex:1;text-align:start;display:flex;flex-direction:column;gap:.15rem;background:var(--surf);border-color:var(--surf)}
+#liste li.actif .ouvrir{border-color:#fff}
+#liste .t{font-size:1.1rem}
+#liste .d{font-weight:400;color:var(--mut);font-size:.95rem}
+#liste .suppr{flex:none}
+#liste .suppr.arme{background:var(--rec)}
+.note{color:var(--mut);font-size:.95rem;margin-top:1.5rem}
+#msg{min-height:1.5rem;color:#fff;font-weight:700}
+
+/* ---------- Écran prompteur ---------- */
+#ecran-prompteur{position:fixed;inset:0;background:#000;overflow:hidden}
+#apercu{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+body.cam #apercu{display:block}
+#vue{position:absolute;left:0;right:0;top:0;height:calc(var(--st) + var(--zh));padding-top:var(--st);overflow:hidden;touch-action:none;cursor:pointer;background:#000;
+-webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent var(--st),#000 calc(var(--st) + var(--ry) * .55),#000 82%,transparent 100%);
+mask-image:linear-gradient(to bottom,transparent 0,transparent var(--st),#000 calc(var(--st) + var(--ry) * .55),#000 82%,transparent 100%)}
+body.cam #vue{background:rgba(0,0,0,.78)}
+#piste{will-change:transform;padding:var(--ry) var(--mg) 60vh;font-weight:700;line-height:1.28;color:#fff;transform-origin:50% 0}
+#piste p{margin:0 0 .7em;white-space:pre-line;overflow-wrap:break-word}
+#piste p.fin{color:#8e8e93;font-size:.6em}
+#repere{position:absolute;top:calc(var(--st) + var(--ry));left:0;width:0;height:0;border-style:solid;border-width:14px 0 14px 18px;border-color:transparent transparent transparent #fff;transform:translateY(4px);pointer-events:none;z-index:2}
+body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color:transparent #fff transparent transparent}
+#etat{position:absolute;top:calc(var(--st) + .4rem);right:calc(var(--sr) + .6rem);z-index:3;display:flex;gap:.4rem;pointer-events:none}
+#etat span{background:rgba(0,0,0,.75);border-radius:10px;padding:.15rem .6rem;font-weight:800;font-size:1rem}
+#etat .r{background:var(--rec)}
+#decompte{position:absolute;left:0;right:0;top:0;height:calc(var(--st) + var(--zh));display:grid;place-items:center;font-size:min(40vw,13rem);font-weight:800;background:rgba(0,0,0,.6);z-index:4}
+#barre{position:absolute;left:0;right:0;bottom:0;z-index:5;padding:.6rem calc(var(--sr) + .6rem) calc(var(--sb) + .6rem) calc(var(--sl) + .6rem);background:rgba(0,0,0,.88);display:grid;gap:.5rem}
+.ligne{display:flex;gap:.5rem}
+.ligne>button{flex:1 1 0;padding-inline:.4rem}
+#btn-lecture{flex:1.6 1 0;font-size:1.2rem}
+.reg{flex:1 1 0;display:flex;align-items:center;gap:.2rem;background:var(--surf);border-radius:14px;padding:.25rem}
+.reg b{flex:1;text-align:center;line-height:1.1;font-size:.8rem}
+.reg b small{display:block;font-size:1.25rem}
+.reg button{min-width:2.7rem;font-size:1.6rem;line-height:1;padding:0}
+.reg.aa b{font-size:1.2rem}
+
+/* ---------- Feuilles (réglages, prise, caméra bloquée) ---------- */
+.feuille{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center}
+.feuille>div{width:100%;max-width:640px;max-height:92vh;overflow:auto;background:var(--surf);border-radius:20px 20px 0 0;padding:1.2rem calc(var(--sr) + 1rem) calc(var(--sb) + 1.2rem) calc(var(--sl) + 1rem);display:grid;gap:.8rem}
+.feuille h3{margin:0;font-size:1.45rem}
+.feuille p{margin:0;color:var(--mut);font-size:1.05rem}
+.opt{display:flex;align-items:center;gap:.5rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
+.opt>span{flex:1;font-weight:700;font-size:1.1rem}
+.opt b{min-width:4.5rem;text-align:center;font-size:1.15rem}
+.opt button{min-width:3.4rem;font-size:1.5rem;padding:0 .6rem}
+.opt button.txt{font-size:1.05rem}
+#prise-video{width:100%;max-height:52vh;background:#000;border-radius:12px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<main id="ecran-script">
+  <div class="tete">
+    <h1>Prompteur</h1>
+    <button id="btn-aa" type="button" aria-label="Taille de l'interface">Aa</button>
+  </div>
+  <label class="lbl" for="saisie">Votre script</label>
+  <textarea id="saisie" placeholder="Collez votre script ici. Laissez une ligne vide entre deux paragraphes."></textarea>
+  <div id="compte"></div>
+  <div class="rangee">
+    <button id="btn-lancer" class="prim" type="button">Lancer le prompteur</button>
+    <button id="btn-coller" type="button">Coller</button>
+    <button id="btn-nouveau" type="button">Nouveau script</button>
+  </div>
+  <div id="msg" role="status"></div>
+  <h2>Mes scripts</h2>
+  <ul id="liste"></ul>
+  <p class="note">Les scripts restent sur ce téléphone, dans ce navigateur. Ils ne sont envoyés nulle part.</p>
+</main>
+
+<section id="ecran-prompteur" hidden>
+  <video id="apercu" playsinline muted autoplay></video>
+  <div id="vue"><div id="piste"></div></div>
+  <div id="repere"></div>
+  <div id="etat"><span id="etat-rec" class="r" hidden>REC 0:00</span><span id="etat-pause">Pause</span></div>
+  <div id="decompte" hidden></div>
+  <div id="barre">
+    <div class="ligne">
+      <button id="btn-script" type="button">Script</button>
+      <button id="btn-debut" type="button">Début</button>
+      <button id="btn-lecture" class="prim" type="button">Lecture</button>
+      <button id="btn-filmer" class="rec" type="button">Filmer</button>
+    </div>
+    <div class="ligne">
+      <div class="reg"><button id="v-moins" type="button" aria-label="Moins vite">−</button><b>Vitesse<small id="v-val">12</small></b><button id="v-plus" type="button" aria-label="Plus vite">+</button></div>
+      <div class="reg aa"><button id="t-moins" type="button" aria-label="Texte plus petit">−</button><b>Aa<small id="t-val">48</small></b><button id="t-plus" type="button" aria-label="Texte plus grand">+</button></div>
+    </div>
+    <div class="ligne">
+      <button id="btn-miroir" type="button" aria-pressed="false">Miroir</button>
+      <button id="btn-reglages" type="button">Réglages</button>
+    </div>
+  </div>
+</section>
+
+<div id="f-reglages" class="feuille" hidden><div>
+  <h3>Réglages</h3>
+  <div class="opt"><span>Marge sur les côtés</span><button id="m-moins" type="button" aria-label="Moins de marge">−</button><b id="m-val"></b><button id="m-plus" type="button" aria-label="Plus de marge">+</button></div>
+  <div class="opt"><span>Hauteur de la zone de texte</span><button id="z-moins" type="button" aria-label="Zone plus basse">−</button><b id="z-val"></b><button id="z-plus" type="button" aria-label="Zone plus haute">+</button></div>
+  <div class="opt"><span>Compte à rebours</span><button id="d-moins" type="button" aria-label="Moins long">−</button><b id="d-val"></b><button id="d-plus" type="button" aria-label="Plus long">+</button></div>
+  <div class="opt"><span>Taille des boutons (Aa)</span><button id="u-moins" type="button" aria-label="Boutons plus petits">−</button><b id="u-val"></b><button id="u-plus" type="button" aria-label="Boutons plus grands">+</button></div>
+  <div class="opt"><span>Me voir à l'écran</span><button id="btn-cam" class="txt" type="button" aria-pressed="false">Caméra</button></div>
+  <p>Tapez sur le texte pour mettre en pause ou reprendre. Glissez le texte du doigt pour avancer ou reculer.</p>
+  <button id="f-reglages-ok" class="prim" type="button">Fermer</button>
+</div></div>
+
+<div id="f-bloque" class="feuille" hidden><div>
+  <h3>Caméra bloquée sur ce lien</h3>
+  <p id="bloque-texte">Ce lien ne donne pas accès à la caméra : c'est une règle de l'hébergement, pas un problème de votre téléphone. Le prompteur marche quand même.</p>
+  <p>Pour filmer en lisant, deux solutions : ouvrir la version caméra de cette appli (bouton ci-dessous quand elle existe), ou lire ici et filmer avec un deuxième téléphone posé juste au-dessus de celui-ci.</p>
+  <a id="lien-camera" hidden href="#" style="display:block"><button class="prim" type="button" style="width:100%">Ouvrir la version caméra</button></a>
+  <button id="f-bloque-ok" type="button">Compris</button>
+</div></div>
+
+<div id="f-prise" class="feuille" hidden><div>
+  <h3>Prise terminée</h3>
+  <video id="prise-video" playsinline controls></video>
+  <p id="prise-info"></p>
+  <button id="btn-garder" class="prim" type="button">Enregistrer sur le téléphone</button>
+  <p id="prise-aide">Sur iPhone, choisissez ensuite « Enregistrer la vidéo » pour la mettre dans Photos.</p>
+  <div class="rangee">
+    <button id="btn-refaire" type="button">Refaire une prise</button>
+    <button id="btn-fermer-prise" type="button">Fermer</button>
+  </div>
+</div></div>
+
+<script>
+{
+// Police chargée sans bloquer l'appli (réseau lent).
+{ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700;800&display=swap'; document.head.appendChild(l); }
+const LIEN_CAMERA = ''; // cette page est la version caméra
+const K_SCRIPTS = 'prompteur.scripts.v1', K_REG = 'prompteur.reglages.v1', K_COURANT = 'prompteur.courant.v1';
+const EXEMPLE = `Bienvenue dans le prompteur.
+
+Collez votre script dans l'écran Script, puis appuyez sur Lancer le prompteur.
+
+Le texte défile en haut de l'écran, près de la caméra, pour que votre regard reste dans l'axe.
+
+Appuyez sur Filmer : après le compte à rebours, la vidéo s'enregistre pendant que le texte défile.
+
+À la fin, appuyez sur Stop, puis sur Enregistrer sur le téléphone.`;
+
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const borne = (v, a, b) => Math.min(b, Math.max(a, v));
+
+let scripts = store.get(K_SCRIPTS, null);
+if (!Array.isArray(scripts) || !scripts.length) scripts = [{ id: 'exemple', titre: 'Mode d’emploi', texte: EXEMPLE, maj: Date.now() }];
+let courantId = store.get(K_COURANT, scripts[0].id);
+if (!scripts.some(s => s.id === courantId)) courantId = scripts[0].id;
+const R = Object.assign({ vitesse: 12, taille: 48, marge: 6, miroir: false, decompte: 3, zone: 50, ui: 1, camera: false }, store.get(K_REG, {}));
+const DECOMPTES = [0, 3, 5, 10];
+
+const courant = () => scripts.find(s => s.id === courantId);
+const sauverScripts = () => { store.set(K_SCRIPTS, scripts); store.set(K_COURANT, courantId); };
+const sauverReg = () => store.set(K_REG, R);
+const titreDe = s => { const t = s.texte.trim().split(/\s+/).slice(0, 7).join(' '); return s.titre || (t ? t + '…' : 'Script vide'); };
+const fmtDuree = s => { s = Math.round(s); const m = Math.floor(s / 60), r = s % 60; return m ? `${m} min ${String(r).padStart(2, '0')}` : `${r} s`; };
+const fmtChrono = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const fmtDate = t => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+let msgTimer = 0;
+const message = t => { $('#msg').textContent = t; clearTimeout(msgTimer); msgTimer = setTimeout(() => $('#msg').textContent = '', 4000); };
+
+/* ----- Interface ----- */
+function appliquerUI() { document.documentElement.style.fontSize = (18 * R.ui) + 'px'; }
+
+/* ----- Écran script ----- */
+const saisie = $('#saisie');
+function compter() {
+  const n = (saisie.value.match(/\S+/g) || []).length;
+  $('#compte').textContent = n ? `${n} mots, environ ${fmtDuree(n / 150 * 60)} à voix normale` : 'Aucun texte pour l’instant';
+}
+function rendreListe() {
+  const ul = $('#liste'); ul.textContent = '';
+  for (const s of scripts.slice().sort((a, b) => b.maj - a.maj)) {
+    const li = document.createElement('li'); if (s.id === courantId) li.className = 'actif';
+    const o = document.createElement('button'); o.type = 'button'; o.className = 'ouvrir';
+    const t = document.createElement('span'); t.className = 't'; t.textContent = titreDe(s);
+    const d = document.createElement('span'); d.className = 'd'; d.textContent = (s.id === courantId ? 'Ouvert, ' : '') + 'modifié le ' + fmtDate(s.maj);
+    o.append(t, d); o.addEventListener('click', () => ouvrir(s.id));
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'suppr'; x.textContent = 'Supprimer';
+    x.addEventListener('click', () => {
+      if (!x.classList.contains('arme')) { x.classList.add('arme'); x.textContent = 'Confirmer'; setTimeout(() => { x.classList.remove('arme'); x.textContent = 'Supprimer'; }, 4000); return; }
+      supprimer(s.id);
+    });
+    li.append(o, x); ul.appendChild(li);
+  }
+}
+function ouvrir(id) { courantId = id; saisie.value = courant().texte; sauverScripts(); compter(); rendreListe(); window.scrollTo(0, 0); }
+function supprimer(id) {
+  scripts = scripts.filter(s => s.id !== id);
+  if (!scripts.length) scripts = [{ id: 's' + Date.now(), titre: '', texte: '', maj: Date.now() }];
+  if (!scripts.some(s => s.id === courantId)) courantId = scripts[0].id;
+  saisie.value = courant().texte; sauverScripts(); compter(); rendreListe(); message('Script supprimé.');
+}
+function nouveau() {
+  const s = { id: 's' + Date.now(), titre: '', texte: '', maj: Date.now() };
+  scripts.push(s); courantId = s.id; saisie.value = ''; sauverScripts(); compter(); rendreListe(); saisie.focus();
+}
+let saveTimer = 0;
+saisie.addEventListener('input', () => {
+  const s = courant(); s.texte = saisie.value; s.maj = Date.now();
+  if (s.id === 'exemple' && s.titre && saisie.value !== EXEMPLE) s.titre = '';
+  compter(); clearTimeout(saveTimer); saveTimer = setTimeout(() => { sauverScripts(); rendreListe(); }, 400);
+});
+$('#btn-nouveau').addEventListener('click', nouveau);
+$('#btn-coller').addEventListener('click', async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t) { message('Le presse-papiers est vide.'); return; }
+    if (saisie.value.trim()) nouveau();
+    saisie.value = t; saisie.dispatchEvent(new Event('input')); message('Script collé.');
+  } catch (e) { message('Appuyez longuement dans la zone de texte, puis « Coller ».'); saisie.focus(); }
+});
+$('#btn-aa').addEventListener('click', () => { R.ui = R.ui >= 1.6 ? 1 : Math.round((R.ui + 0.2) * 10) / 10; appliquerUI(); sauverReg(); message(`Taille de l'interface : ${Math.round(R.ui * 100)} %`); });
+$('#btn-lancer').addEventListener('click', () => {
+  clearTimeout(saveTimer); sauverScripts();
+  if (!saisie.value.trim()) { message('Collez d’abord un script.'); saisie.focus(); return; }
+  ouvrirPrompteur();
+});
+
+/* ----- Prompteur ----- */
+const vue = $('#vue'), piste = $('#piste'), ecranP = $('#ecran-prompteur');
+let offset = 0, lecture = false, dernier = 0, raf = 0, verrou = null, decTimer = 0;
+const hLigne = () => R.taille * 1.28;
+
+function rendreTexte() {
+  piste.textContent = '';
+  for (const p of courant().texte.split(/\n\s*\n/)) {
+    if (!p.trim()) continue;
+    const el = document.createElement('p'); el.textContent = p.trim(); piste.appendChild(el);
+  }
+  const fin = document.createElement('p'); fin.className = 'fin'; fin.textContent = 'Fin'; piste.appendChild(fin);
+}
+function finTexte() { const f = piste.lastElementChild; return f ? f.offsetTop - hLigne() * 0.9 : 0; }
+function mise() {
+  const ry = Math.round(hLigne() * 0.95);
+  const s = document.documentElement.style;
+  s.setProperty('--ry', ry + 'px');
+  s.setProperty('--mg', R.marge + '%');
+  piste.style.fontSize = R.taille + 'px';
+  const st = parseFloat(getComputedStyle(vue).paddingTop) || 0;
+  const dispo = window.innerHeight - $('#barre').offsetHeight - st;
+  s.setProperty('--zh', Math.max(hLigne() * 2, Math.min(window.innerHeight * R.zone / 100, dispo)) + 'px');
+  document.body.classList.toggle('miroir', R.miroir);
+  $('#btn-miroir').setAttribute('aria-pressed', R.miroir);
+  $('#v-val').textContent = R.vitesse; $('#t-val').textContent = R.taille;
+  $('#m-val').textContent = R.marge + ' %'; $('#z-val').textContent = R.zone + ' %';
+  $('#d-val').textContent = R.decompte ? R.decompte + ' s' : 'Aucun'; $('#u-val').textContent = Math.round(R.ui * 100) + ' %';
+  $('#btn-cam').setAttribute('aria-pressed', !!flux); $('#btn-cam').textContent = flux ? 'Activée' : 'Caméra';
+  appliquer();
+}
+function appliquer() {
+  offset = borne(offset, 0, finTexte());
+  piste.style.transform = `translate3d(0,${-offset}px,0)` + (R.miroir ? ' scaleX(-1)' : '');
+}
+function majEtat() {
+  $('#btn-lecture').textContent = lecture ? 'Pause' : (offset > 0 ? 'Reprendre' : 'Lecture');
+  $('#etat-pause').hidden = lecture || enRec();
+  $('#etat-pause').textContent = offset >= finTexte() && offset > 0 ? 'Fin' : 'Pause';
+}
+function tick(t) {
+  if (!lecture) { raf = 0; return; }
+  const dt = Math.min(0.1, (t - dernier) / 1000); dernier = t;
+  offset += R.vitesse / 10 * hLigne() * dt;
+  if (offset >= finTexte()) { offset = finTexte(); appliquer(); pause(); return; }
+  appliquer(); raf = requestAnimationFrame(tick);
+}
+async function garderEcran() { try { if ('wakeLock' in navigator && !verrou) { verrou = await navigator.wakeLock.request('screen'); verrou.addEventListener('release', () => verrou = null); } } catch (e) {} }
+function jouer() {
+  if (offset >= finTexte()) offset = 0;
+  lecture = true; dernier = performance.now(); garderEcran();
+  if (!raf) raf = requestAnimationFrame(tick);
+  majEtat();
+}
+function pause() { lecture = false; annulerDecompte(); majEtat(); }
+function decompte(ensuite) {
+  if (!R.decompte) { ensuite(); return; }
+  let n = R.decompte; const d = $('#decompte'); d.hidden = false; d.textContent = n;
+  decTimer = setInterval(() => {
+    n--; if (n > 0) { d.textContent = n; return; }
+    clearInterval(decTimer); decTimer = 0; d.hidden = true; ensuite();
+  }, 1000);
+}
+function annulerDecompte() { if (decTimer) { clearInterval(decTimer); decTimer = 0; $('#decompte').hidden = true; } }
+function basculer() {
+  if (decTimer) { annulerDecompte(); majEtat(); return; }
+  if (lecture) { pause(); return; }
+  if (offset === 0 || offset >= finTexte()) { offset = 0; appliquer(); decompte(jouer); } else jouer();
+}
+function ouvrirPrompteur() {
+  document.body.classList.add('p');
+  $('#ecran-script').hidden = true; ecranP.hidden = false;
+  rendreTexte(); offset = 0; mise(); majEtat(); window.scrollTo(0, 0);
+  if (R.camera && !flux) cameraOn(true);
+  try { if (document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
+}
+function fermerPrompteur() {
+  if (enRec()) arreterRec();
+  pause(); cameraOff();
+  ecranP.hidden = true; $('#ecran-script').hidden = false; document.body.classList.remove('p');
+  try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {}
+  rendreListe();
+}
+
+/* Tap = pause / reprise ; glisser = avancer / reculer */
+let touche = null;
+vue.addEventListener('pointerdown', e => { touche = { y: e.clientY, o: offset, glisse: false }; vue.setPointerCapture(e.pointerId); });
+vue.addEventListener('pointermove', e => {
+  if (!touche) return; const dy = e.clientY - touche.y;
+  if (!touche.glisse && Math.abs(dy) > 10) touche.glisse = true;
+  if (touche.glisse) { offset = touche.o - dy; appliquer(); dernier = performance.now(); majEtat(); }
+});
+vue.addEventListener('pointerup', () => { if (touche && !touche.glisse) basculer(); touche = null; });
+vue.addEventListener('pointercancel', () => touche = null);
+
+const regler = (cle, delta, a, b, garderPos) => {
+  const ratio = garderPos ? offset / (finTexte() || 1) : 0;
+  R[cle] = borne(R[cle] + delta, a, b); sauverReg();
+  if (cle === 'ui') appliquerUI();
+  mise(); if (garderPos) { offset = ratio * finTexte(); appliquer(); }
+};
+$('#v-moins').addEventListener('click', () => regler('vitesse', -1, 1, 40));
+$('#v-plus').addEventListener('click', () => regler('vitesse', 1, 1, 40));
+$('#t-moins').addEventListener('click', () => regler('taille', -4, 24, 140, true));
+$('#t-plus').addEventListener('click', () => regler('taille', 4, 24, 140, true));
+$('#m-moins').addEventListener('click', () => regler('marge', -2, 0, 30, true));
+$('#m-plus').addEventListener('click', () => regler('marge', 2, 0, 30, true));
+$('#z-moins').addEventListener('click', () => regler('zone', -5, 20, 90, true));
+$('#z-plus').addEventListener('click', () => regler('zone', 5, 20, 90, true));
+$('#u-moins').addEventListener('click', () => regler('ui', -0.1, 0.8, 1.6, true));
+$('#u-plus').addEventListener('click', () => regler('ui', 0.1, 0.8, 1.6, true));
+const pasDec = d => { const i = DECOMPTES.indexOf(R.decompte); R.decompte = DECOMPTES[borne((i < 0 ? 1 : i) + d, 0, DECOMPTES.length - 1)]; sauverReg(); mise(); };
+$('#d-moins').addEventListener('click', () => pasDec(-1));
+$('#d-plus').addEventListener('click', () => pasDec(1));
+$('#btn-miroir').addEventListener('click', () => { R.miroir = !R.miroir; sauverReg(); mise(); });
+$('#btn-lecture').addEventListener('click', basculer);
+$('#btn-debut').addEventListener('click', () => { pause(); offset = 0; appliquer(); majEtat(); });
+$('#btn-script').addEventListener('click', fermerPrompteur);
+$('#btn-reglages').addEventListener('click', () => { pause(); $('#f-reglages').hidden = false; });
+$('#f-reglages-ok').addEventListener('click', () => { $('#f-reglages').hidden = true; mise(); });
+$('#f-bloque-ok').addEventListener('click', () => $('#f-bloque').hidden = true);
+document.querySelectorAll('.feuille').forEach(f => f.addEventListener('click', e => { if (e.target === f && f.id !== 'f-prise') { f.hidden = true; mise(); } }));
+window.addEventListener('resize', () => { if (!ecranP.hidden) { const r = offset / (finTexte() || 1); mise(); offset = r * finTexte(); appliquer(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && lecture) garderEcran(); });
+
+/* Télécommande Bluetooth ou clavier */
+document.addEventListener('keydown', e => {
+  if (ecranP.hidden || e.target === saisie) return;
+  const k = e.key;
+  if (k === ' ' || k === 'Enter') { e.preventDefault(); basculer(); }
+  else if (k === 'ArrowUp') { e.preventDefault(); regler('vitesse', 1, 1, 40); }
+  else if (k === 'ArrowDown') { e.preventDefault(); regler('vitesse', -1, 1, 40); }
+  else if (k === 'PageDown' || k === 'ArrowRight') { e.preventDefault(); offset += hLigne() * 3; appliquer(); majEtat(); }
+  else if (k === 'PageUp' || k === 'ArrowLeft') { e.preventDefault(); offset -= hLigne() * 3; appliquer(); majEtat(); }
+  else if (k === 'Home') { e.preventDefault(); pause(); offset = 0; appliquer(); majEtat(); }
+  else if (k === 'Escape') { if (!$('#f-reglages').hidden) { $('#f-reglages').hidden = true; mise(); } }
+});
+
+/* ----- Caméra et enregistrement ----- */
+let flux = null, rec = null, morceaux = [], recDebut = 0, recTimer = 0, fichier = null, garde = false, recType = '';
+const enRec = () => !!(rec && rec.state === 'recording');
+function montrerBloque(err) {
+  const t = $('#bloque-texte');
+  if (err && err.name === 'NotAllowedError' && window.top === window.self)
+    t.textContent = 'Le téléphone a refusé la caméra. Autorisez la caméra et le micro pour ce site dans les réglages du navigateur, puis réessayez.';
+  if (LIEN_CAMERA) { const a = $('#lien-camera'); a.href = LIEN_CAMERA + '#script=' + encodeURIComponent(courant().texte); a.target = '_blank'; a.rel = 'noopener'; a.hidden = false; }
+  $('#f-bloque').hidden = false;
+}
+async function cameraOn(silencieux) {
+  if (flux) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { if (!silencieux) montrerBloque(); R.camera = false; sauverReg(); return false; }
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+      audio: { echoCancellation: true, noiseSuppression: true }
+    });
+  } catch (e) { flux = null; if (!silencieux) montrerBloque(e); R.camera = false; sauverReg(); mise(); return false; }
+  const v = $('#apercu'); v.srcObject = flux; v.play().catch(() => {});
+  document.body.classList.add('cam'); R.camera = true; sauverReg(); mise(); return true;
+}
+function cameraOff() {
+  if (flux) flux.getTracks().forEach(t => t.stop());
+  flux = null; $('#apercu').srcObject = null; document.body.classList.remove('cam'); mise();
+}
+$('#btn-cam').addEventListener('click', async () => { if (flux) { if (enRec()) return; cameraOff(); R.camera = false; sauverReg(); } else await cameraOn(false); mise(); });
+
+function typeRec() {
+  const c = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return c.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
+}
+function demarrerRec() {
+  morceaux = []; recType = typeRec();
+  try { rec = new MediaRecorder(flux, recType ? { mimeType: recType, videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 } : {}); }
+  catch (e) { try { rec = new MediaRecorder(flux); } catch (e2) { montrerBloque(e2); return; } }
+  rec.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
+  rec.onstop = finRec;
+  rec.start(1000); recDebut = Date.now();
+  const et = $('#etat-rec'); et.hidden = false; et.textContent = 'REC 0:00';
+  recTimer = setInterval(() => et.textContent = 'REC ' + fmtChrono((Date.now() - recDebut) / 1000), 500);
+  $('#btn-filmer').textContent = 'Stop'; jouer();
+}
+function arreterRec() {
+  clearInterval(recTimer); $('#etat-rec').hidden = true; $('#btn-filmer').textContent = 'Filmer';
+  if (rec && rec.state !== 'inactive') rec.stop();
+  pause();
+}
+function finRec() {
+  const type = (rec && rec.mimeType) || (morceaux[0] && morceaux[0].type) || recType || 'video/mp4';
+  const blob = new Blob(morceaux, { type });
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const nom = `prompteur-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}h${p(d.getMinutes())}m${p(d.getSeconds())}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
+  fichier = new File([blob], nom, { type }); garde = false;
+  const v = $('#prise-video'); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob);
+  const tr = flux && flux.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
+  $('#prise-info').textContent = `${fmtChrono((Date.now() - recDebut) / 1000)}, ${(blob.size / 1048576).toFixed(1)} Mo` + (st.width ? `, ${Math.min(st.width, st.height)} x ${Math.max(st.width, st.height)}` : '') + `, ${type.includes('mp4') ? 'MP4' : 'WebM'}`;
+  $('#btn-refaire').textContent = 'Refaire une prise'; $('#btn-fermer-prise').textContent = 'Fermer';
+  $('#f-prise').hidden = false;
+}
+$('#btn-filmer').addEventListener('click', async () => {
+  if (enRec()) { arreterRec(); return; }
+  if (decTimer) { annulerDecompte(); majEtat(); return; }
+  if (!(await cameraOn(false))) return;
+  pause(); if (offset >= finTexte()) offset = 0; appliquer();
+  decompte(demarrerRec);
+});
+$('#btn-garder').addEventListener('click', async () => {
+  if (!fichier) return;
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [fichier] })) { await navigator.share({ files: [fichier] }); garde = true; return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(fichier); a.download = fichier.name;
+    document.body.appendChild(a); a.click(); a.remove(); garde = true;
+    $('#prise-aide').textContent = 'Fichier envoyé dans Téléchargements : ' + fichier.name;
+  } catch (e) { $('#prise-aide').textContent = 'Le navigateur refuse l’enregistrement du fichier.'; }
+});
+const quitterPrise = (bouton, ensuite) => {
+  if (!garde && !bouton.dataset.arme) { bouton.dataset.arme = '1'; bouton.textContent = 'Prise non gardée : confirmer'; setTimeout(() => { delete bouton.dataset.arme; }, 4000); return; }
+  delete bouton.dataset.arme; $('#f-prise').hidden = true; ensuite();
+};
+$('#btn-refaire').addEventListener('click', e => quitterPrise(e.currentTarget, () => { offset = 0; appliquer(); majEtat(); }));
+$('#btn-fermer-prise').addEventListener('click', e => quitterPrise(e.currentTarget, () => majEtat()));
+
+/* ----- Démarrage ----- */
+// Script reçu par le lien (bouton « Ouvrir la version caméra ») : il reste dans l'adresse, jamais envoyé à un serveur.
+function recevoir() {
+  try {
+    if (!location.hash.startsWith('#script=')) return false;
+    const recu = decodeURIComponent(location.hash.slice(8));
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!recu.trim()) return false;
+    const deja = scripts.find(s => s.texte === recu);
+    if (deja) courantId = deja.id;
+    else { const s = { id: 's' + Date.now(), titre: '', texte: recu, maj: Date.now() }; scripts.push(s); courantId = s.id; }
+    sauverScripts(); return true;
+  } catch (e) { return false; }
+}
+recevoir();
+window.addEventListener('hashchange', () => { if (recevoir()) { if (!ecranP.hidden) fermerPrompteur(); ouvrir(courantId); message('Script reçu.'); } });
+appliquerUI();
+saisie.value = courant().texte; compter(); rendreListe();
+}
+</script>
+</body>
+</html>
