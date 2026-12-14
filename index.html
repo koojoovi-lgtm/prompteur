@@ -86,6 +86,10 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
 .feuille>div{width:100%;max-width:640px;max-height:92vh;overflow:auto;background:var(--surf);border-radius:20px 20px 0 0;padding:1.2rem calc(var(--sr) + 1rem) calc(var(--sb) + 1.2rem) calc(var(--sl) + 1rem);display:grid;gap:.8rem}
 .feuille h3{margin:0;font-size:1.45rem}
 .feuille p{margin:0;color:var(--mut);font-size:1.05rem}
+#mac-barre{height:.9rem;border-radius:.45rem;background:#333;overflow:hidden}
+#mac-barre>div{height:100%;width:0;background:#fff;transition:width .3s}
+#mac-aide.bon{color:#fff;font-weight:700}
+#mac-aide.mal{color:#ffb3a8;font-weight:700}
 .opt{display:flex;align-items:center;gap:.5rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
 .opt>span{flex:1;font-weight:700;font-size:1.1rem}
 .opt b{min-width:4.5rem;text-align:center;font-size:1.15rem}
@@ -170,7 +174,9 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
   <button id="btn-garder" class="prim" type="button">Enregistrer sur le téléphone</button>
   <p id="prise-aide">Sur iPhone, choisissez ensuite « Enregistrer la vidéo » pour la mettre dans Photos.</p>
   <button id="btn-mac" type="button">Envoyer au Mac pour New Edit</button>
+  <div id="mac-barre" hidden><div></div></div>
   <p id="mac-aide">Choisissez AirDrop, puis votre Mac : la vidéo part avec le texte du script (pour les sous-titres).</p>
+  <button id="btn-airdrop" type="button" hidden>Envoyer plutôt par AirDrop</button>
   <div class="rangee">
     <button id="btn-refaire" type="button">Refaire une prise</button>
     <button id="btn-fermer-prise" type="button">Fermer</button>
@@ -549,7 +555,7 @@ function finRec() {
   const v = $('#prise-video'); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob);
   const tr = flux && flux.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
   $('#prise-info').textContent = `${fmtChrono((Date.now() - recDebut) / 1000)}, ${(blob.size / 1048576).toFixed(1)} Mo` + (st.width ? `, ${Math.min(st.width, st.height)} x ${Math.max(st.width, st.height)}` : '') + `, ${type.includes('mp4') ? 'MP4' : 'WebM'}` + (R.angle === 'normal' ? (priseRecadree ? ', angle normal (recadré)' : ', angle normal') : ', grand angle');
-  $('#mac-aide').textContent = MAC_AIDE;
+  majMac();
   $('#btn-refaire').textContent = 'Refaire une prise'; $('#btn-fermer-prise').textContent = 'Fermer';
   $('#f-prise').hidden = false;
 }
@@ -572,22 +578,102 @@ $('#btn-garder').addEventListener('click', async () => {
     $('#prise-aide').textContent = 'Fichier envoyé dans Téléchargements : ' + fichier.name;
   } catch (e) { $('#prise-aide').textContent = 'Le navigateur refuse l’enregistrement du fichier.'; }
 });
+/* ----- Envoi au Mac ----- */
+// Si ce téléphone a été relié au Mac (lien .../#cle=...), la prise part directement sur le Mac
+// par Internet, dans MARKO NEW / Prises prompteur. Sinon : partage du téléphone (AirDrop).
 const MAC_AIDE = $('#mac-aide').textContent;
-$('#btn-mac').addEventListener('click', async () => {
-  if (!fichier) return;
+const MAC_AIDE_DIRECT = 'La prise part directement sur le Mac (MARKO NEW, dossier Prises prompteur), avec le texte du script pour les sous-titres. Le Mac doit être allumé.';
+const CLE_MAC = 'prompteur.cle.v1';
+const cleMac = () => { try { return localStorage.getItem(CLE_MAC) || ''; } catch (e) { return ''; } };
+function lireCleMac() {
+  if (!location.hash.startsWith('#cle=')) return false;
+  try { localStorage.setItem(CLE_MAC, decodeURIComponent(location.hash.slice(5)).trim()); } catch (e) {}
+  history.replaceState(null, '', location.pathname + location.search);
+  return true;
+}
+function majMac() {
+  const aide = $('#mac-aide'); aide.className = '';
+  aide.textContent = cleMac() ? MAC_AIDE_DIRECT : MAC_AIDE;
+  $('#btn-airdrop').hidden = !cleMac();
+  $('#mac-barre').hidden = true; $('#mac-barre>div').style.width = '0';
+  const b = $('#btn-mac'); b.disabled = false; b.textContent = 'Envoyer au Mac pour New Edit';
+}
+async function adresseMac() {
+  try { const t = localStorage.getItem('prompteur.mac.test'); if (t) return t; } catch (e) {}
+  const r = await fetch('https://api.github.com/repos/koojoovi-lgtm/prompteur/contents/mac.json', { headers: { Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+  if (!r.ok) throw Object.assign(new Error('adresse'), { raison: 'adresse' });
+  return (await r.json()).adresse;
+}
+async function appelMac(url, options, delai) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), delai);
+  try { return await fetch(url, Object.assign({ signal: ctl.signal, cache: 'no-store' }, options)); }
+  catch (e) { window.__erreurMac = url + ' : ' + (e && e.message); throw Object.assign(new Error('reseau'), { raison: 'reseau' }); }
+  finally { clearTimeout(t); }
+}
+async function envoyerAuMac(base, cle, f, avance) {
+  const TAILLE = 8 * 1024 * 1024;
+  let debut = 0, essais = 0;
+  for (;;) {
+    const fin = Math.min(f.size, debut + TAILLE), dernier = fin >= f.size;
+    let r, j = {};
+    try {
+      r = await appelMac(base + '/envoi', { method: 'POST', body: f.slice(debut, fin), headers: {
+        'X-Cle': cle, 'X-Nom': encodeURIComponent(f.name), 'X-Debut': String(debut), 'X-Fin': dernier ? '1' : '0', 'Content-Type': 'application/octet-stream' } }, 120000);
+      j = await r.json().catch(() => ({}));
+    } catch (e) { if (++essais > 4) throw e; await new Promise(ok => setTimeout(ok, 2000 * essais)); continue; }
+    if (r.ok) { essais = 0; debut = fin; avance(debut); if (dernier) return j.fichier || f.name; continue; }
+    if (r.status === 409 && typeof j.recu === 'number') { debut = j.recu; continue; }
+    if (r.status >= 500 && r.status !== 503 && ++essais <= 4) { await new Promise(ok => setTimeout(ok, 2000 * essais)); continue; }
+    throw Object.assign(new Error('refus'), { raison: r.status === 403 ? 'cle' : r.status === 503 ? 'disque' : 'refus ' + r.status });
+  }
+}
+const MAC_ERREURS = {
+  adresse: 'Impossible de trouver l’adresse du Mac. Vérifiez la connexion Internet du téléphone, puis réessayez.',
+  reseau: 'Le Mac ne répond pas : il est éteint, en veille ou pas connecté. Réveillez-le et réessayez, ou envoyez par AirDrop.',
+  cle: 'Ce téléphone n’est plus reconnu par le Mac. Rouvrez le lien de liaison, puis réessayez.',
+  disque: 'Le disque MARKO NEW n’est pas branché sur le Mac. Branchez-le, puis réessayez.'
+};
+async function envoiDirect() {
+  const b = $('#btn-mac'), aide = $('#mac-aide'), barre = $('#mac-barre'), plein = $('#mac-barre>div');
   const txt = new File([courant().texte || ''], fichier.name.replace(/\.\w+$/, '') + '-script.txt', { type: 'text/plain' });
-  const aide = $('#mac-aide');
+  const total = fichier.size + txt.size;
+  b.disabled = true; aide.className = ''; aide.textContent = 'Connexion au Mac…';
+  try {
+    const base = (await adresseMac()).replace(/\/+$/, ''), cle = cleMac();
+    const e = await appelMac(base + '/etat', { headers: { 'X-Cle': cle } }, 15000);
+    const ej = await e.json().catch(() => ({}));
+    if (e.status === 403) throw Object.assign(new Error(), { raison: 'cle' });
+    if (!e.ok) throw Object.assign(new Error(), { raison: 'reseau' });
+    if (!ej.disque) throw Object.assign(new Error(), { raison: 'disque' });
+    barre.hidden = false;
+    const montrer = n => { const pc = Math.round(n / total * 100); plein.style.width = pc + '%'; b.textContent = 'Envoi au Mac… ' + pc + ' %'; aide.textContent = 'Gardez cet écran ouvert pendant l’envoi.'; };
+    montrer(0);
+    const nom = await envoyerAuMac(base, cle, fichier, n => montrer(n));
+    await envoyerAuMac(base, cle, txt, n => montrer(fichier.size + n));
+    garde = true; plein.style.width = '100%';
+    b.textContent = 'Envoyée sur le Mac';
+    aide.className = 'bon'; aide.textContent = 'Arrivée sur le Mac : MARKO NEW, dossier Prises prompteur (' + nom + '), avec son script. Vous pouvez lancer New Edit.';
+  } catch (err) {
+    b.disabled = false; b.textContent = 'Réessayer l’envoi au Mac'; barre.hidden = true;
+    aide.className = 'mal'; aide.textContent = MAC_ERREURS[err && err.raison] || ('Envoi interrompu (' + ((err && err.raison) || 'erreur') + '). Réessayez, ou envoyez par AirDrop.');
+  }
+}
+async function envoiAirdrop() {
+  const txt = new File([courant().texte || ''], fichier.name.replace(/\.\w+$/, '') + '-script.txt', { type: 'text/plain' });
+  const aide = $('#mac-aide'); aide.className = '';
   for (const files of [[fichier, txt], [fichier]]) {
     try {
       if (navigator.canShare && navigator.canShare({ files })) {
         await navigator.share({ files }); garde = true;
-        aide.textContent = files.length > 1 ? 'Envoyé. Sur le Mac, la vidéo et son script sont dans Téléchargements : lancez New Edit.' : 'Vidéo envoyée (le script n’a pas pu partir avec). Sur le Mac, elle est dans Téléchargements : lancez New Edit.';
+        aide.textContent = files.length > 1 ? 'Envoyé. Sur le Mac, la vidéo et son script arrivent dans MARKO NEW, dossier Prises prompteur : lancez New Edit.' : 'Vidéo envoyée (le script n’a pas pu partir avec). Elle arrive dans MARKO NEW, dossier Prises prompteur : lancez New Edit.';
         return;
       }
     } catch (e) { if (e && e.name === 'AbortError') return; aide.textContent = 'Envoi refusé par le téléphone. Réessayez.'; return; }
   }
   aide.textContent = 'Ce navigateur ne sait pas ouvrir le partage du téléphone. Ouvrez le prompteur dans Safari (pas dans une autre appli), puis réessayez.';
-});
+}
+$('#btn-mac').addEventListener('click', () => { if (!fichier) return; if (cleMac()) envoiDirect(); else envoiAirdrop(); });
+$('#btn-airdrop').addEventListener('click', () => { if (fichier) envoiAirdrop(); });
 const quitterPrise = (bouton, ensuite) => {
   if (!garde && !bouton.dataset.arme) { bouton.dataset.arme = '1'; bouton.textContent = 'Prise non gardée : confirmer'; setTimeout(() => { delete bouton.dataset.arme; }, 4000); return; }
   delete bouton.dataset.arme; $('#f-prise').hidden = true; ensuite();
@@ -610,7 +696,8 @@ function recevoir() {
   } catch (e) { return false; }
 }
 recevoir();
-window.addEventListener('hashchange', () => { if (recevoir()) { if (!ecranP.hidden) fermerPrompteur(); ouvrir(courantId); message('Script reçu.'); } });
+if (lireCleMac()) setTimeout(() => message('Téléphone relié au Mac : les prises partiront directement sur le Mac.'), 300);
+window.addEventListener('hashchange', () => { if (lireCleMac()) { majMac(); message('Téléphone relié au Mac : les prises partiront directement sur le Mac.'); return; } if (recevoir()) { if (!ecranP.hidden) fermerPrompteur(); ouvrir(courantId); message('Script reçu.'); } });
 appliquerUI();
 saisie.value = courant().texte; compter(); rendreListe();
 }
