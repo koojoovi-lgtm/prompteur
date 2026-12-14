@@ -353,7 +353,7 @@ function decompte(ensuite) {
     clearInterval(decTimer); decTimer = 0; d.hidden = true; ensuite();
   }, 1000);
 }
-function annulerDecompte() { if (decTimer) { clearInterval(decTimer); decTimer = 0; $('#decompte').hidden = true; } }
+function annulerDecompte() { if (decTimer) { clearInterval(decTimer); decTimer = 0; $('#decompte').hidden = true; if (typeof enRec === 'function' && !enRec()) microOff(); } }
 function basculer() {
   if (decTimer) { annulerDecompte(); majEtat(); return; }
   if (lecture) { pause(); return; }
@@ -443,15 +443,25 @@ async function cameraOn(silencieux) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { if (!silencieux) montrerBloque(); R.camera = false; sauverReg(); return false; }
   try {
     flux = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
-      audio: { echoCancellation: true, noiseSuppression: true }
+      video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }
     });
   } catch (e) { flux = null; if (!silencieux) montrerBloque(e); R.camera = false; sauverReg(); mise(); return false; }
   const v = $('#apercu'); v.srcObject = flux; v.play().catch(() => {});
   await appliquerAngle();
   document.body.classList.add('cam'); R.camera = true; sauverReg(); mise(); return true;
 }
+// Micro ouvert seulement pendant la prise : tant qu'il est ouvert, l'iPhone envoie le son
+// dans l'écouteur (très bas) au lieu du haut-parleur. On le ferme dès la fin de la prise.
+let micro = null;
+async function microOn() {
+  if (micro) return true;
+  try { micro = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); return true; }
+  catch (e) { micro = null; montrerBloque(e); return false; }
+}
+function microOff() { if (micro) micro.getTracks().forEach(t => t.stop()); micro = null; }
+window.__etat = () => ({ micro, rec, fichier }); // pour le robot de test
 function cameraOff() {
+  microOff();
   if (flux) flux.getTracks().forEach(t => t.stop());
   flux = null; $('#apercu').srcObject = null; document.body.classList.remove('cam'); mise();
 }
@@ -497,7 +507,6 @@ function fluxPourRec() {
   };
   dessiner();
   const cs = cv.captureStream(30);
-  flux.getAudioTracks().forEach(t => cs.addTrack(t));
   recadre = { stop() { actif = false; cs.getVideoTracks().forEach(t => t.stop()); recadre = null; } };
   return cs;
 }
@@ -512,7 +521,8 @@ function typeRec() {
 }
 function demarrerRec() {
   morceaux = []; recType = typeRec();
-  const source = fluxPourRec(); priseRecadree = source !== flux;
+  const image = fluxPourRec(); priseRecadree = image !== flux;
+  const source = new MediaStream([...image.getVideoTracks(), ...(micro ? micro.getAudioTracks() : [])]);
   try { rec = new MediaRecorder(source, recType ? { mimeType: recType, videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 } : {}); }
   catch (e) { try { rec = new MediaRecorder(source); } catch (e2) { if (recadre) recadre.stop(); montrerBloque(e2); return; } }
   rec.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
@@ -530,6 +540,7 @@ function arreterRec() {
 let priseRecadree = false;
 function finRec() {
   if (recadre) recadre.stop();
+  microOff();
   const type = (rec && rec.mimeType) || (morceaux[0] && morceaux[0].type) || recType || 'video/mp4';
   const blob = new Blob(morceaux, { type });
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -546,6 +557,7 @@ $('#btn-filmer').addEventListener('click', async () => {
   if (enRec()) { arreterRec(); return; }
   if (decTimer) { annulerDecompte(); majEtat(); return; }
   if (!(await cameraOn(false))) return;
+  if (!(await microOn())) return;
   pause(); if (offset >= finTexte()) offset = 0; appliquer();
   decompte(demarrerRec);
 });
