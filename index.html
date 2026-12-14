@@ -534,7 +534,7 @@ function finRec() {
   const blob = new Blob(morceaux, { type });
   const d = new Date(), p = n => String(n).padStart(2, '0');
   const nom = `prompteur-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}h${p(d.getMinutes())}m${p(d.getSeconds())}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
-  fichier = new File([blob], nom, { type }); garde = false;
+  fichier = new File([blob], nom, { type: type.includes('mp4') ? 'video/mp4' : 'video/webm' }); garde = false;
   const v = $('#prise-video'); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob);
   const tr = flux && flux.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
   $('#prise-info').textContent = `${fmtChrono((Date.now() - recDebut) / 1000)}, ${(blob.size / 1048576).toFixed(1)} Mo` + (st.width ? `, ${Math.min(st.width, st.height)} x ${Math.max(st.width, st.height)}` : '') + `, ${type.includes('mp4') ? 'MP4' : 'WebM'}` + (R.angle === 'normal' ? (priseRecadree ? ', angle normal (recadré)' : ', angle normal') : ', grand angle');
@@ -574,8 +574,7 @@ $('#btn-mac').addEventListener('click', async () => {
       }
     } catch (e) { if (e && e.name === 'AbortError') return; aide.textContent = 'Envoi refusé par le téléphone. Réessayez.'; return; }
   }
-  try { telecharger(fichier); telecharger(txt); garde = true; aide.textContent = 'Vidéo et script téléchargés : ' + fichier.name; }
-  catch (e) { aide.textContent = 'Le navigateur refuse l’envoi du fichier.'; }
+  aide.textContent = 'Ce navigateur ne sait pas ouvrir le partage du téléphone. Ouvrez le prompteur dans Safari (pas dans une autre appli), puis réessayez.';
 });
 const quitterPrise = (bouton, ensuite) => {
   if (!garde && !bouton.dataset.arme) { bouton.dataset.arme = '1'; bouton.textContent = 'Prise non gardée : confirmer'; setTimeout(() => { delete bouton.dataset.arme; }, 4000); return; }
