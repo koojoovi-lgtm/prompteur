@@ -53,7 +53,10 @@ h2{font-size:1.4rem;margin:2rem 0 .75rem}
 
 /* ---------- Écran prompteur ---------- */
 #ecran-prompteur{position:fixed;inset:0;background:#000;overflow:hidden}
-#apercu{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+#apercu{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1) scale(var(--zoom,1));display:none}
+#btn-angle{display:none}
+body.cam #btn-angle{display:block}
+#btn-angle small{display:block;font-size:.75em;opacity:.8}
 body.cam #apercu{display:block}
 #vue{position:absolute;left:0;right:0;top:0;height:calc(var(--st) + var(--zh));padding-top:var(--st);overflow:hidden;touch-action:none;cursor:pointer;background:#000;
 -webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent var(--st),#000 calc(var(--st) + var(--ry) * .55),#000 82%,transparent 100%);
@@ -71,7 +74,7 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
 #barre{position:absolute;left:0;right:0;top:calc(var(--st) + var(--zh));z-index:5;padding:.6rem calc(var(--sr) + .6rem) calc(var(--sb) + .6rem) calc(var(--sl) + .6rem);background:rgba(0,0,0,.88);display:grid;gap:.5rem}
 .ligne{display:flex;gap:.5rem}
 .ligne>button{flex:1 1 0;padding-inline:.4rem}
-#btn-lecture{flex:1.6 1 0;font-size:1.2rem}
+#btn-lecture{flex:1.9 1 0;font-size:1.1rem;padding-inline:.2rem}
 .reg{flex:1 1 0;display:flex;align-items:center;gap:.2rem;background:var(--surf);border-radius:14px;padding:.25rem}
 .reg b{flex:1;text-align:center;line-height:1.1;font-size:.8rem}
 .reg b small{display:block;font-size:1.25rem}
@@ -134,6 +137,7 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
     </div>
     <div class="ligne">
       <button id="btn-miroir" type="button" aria-pressed="false">Miroir</button>
+      <button id="btn-angle" type="button">Angle<small id="a-val">Large</small></button>
       <button id="btn-reglages" type="button">Réglages</button>
     </div>
   </div>
@@ -145,6 +149,7 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
   <div class="opt"><span>Hauteur de la zone de texte</span><button id="z-moins" type="button" aria-label="Zone plus basse">−</button><b id="z-val"></b><button id="z-plus" type="button" aria-label="Zone plus haute">+</button></div>
   <div class="opt"><span>Compte à rebours</span><button id="d-moins" type="button" aria-label="Moins long">−</button><b id="d-val"></b><button id="d-plus" type="button" aria-label="Plus long">+</button></div>
   <div class="opt"><span>Taille des boutons (Aa)</span><button id="u-moins" type="button" aria-label="Boutons plus petits">−</button><b id="u-val"></b><button id="u-plus" type="button" aria-label="Boutons plus grands">+</button></div>
+  <div class="opt"><span>Angle de la caméra (Large = tout le champ, Normal = plus serré)</span><button id="btn-angle2" class="txt" type="button">Large</button></div>
   <div class="opt"><span>Me voir à l'écran</span><button id="btn-cam" class="txt" type="button" aria-pressed="false">Caméra</button></div>
   <p>Tapez sur le texte pour mettre en pause ou reprendre. Glissez le texte du doigt pour avancer ou reculer.</p>
   <button id="f-reglages-ok" class="prim" type="button">Fermer</button>
@@ -164,6 +169,8 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
   <p id="prise-info"></p>
   <button id="btn-garder" class="prim" type="button">Enregistrer sur le téléphone</button>
   <p id="prise-aide">Sur iPhone, choisissez ensuite « Enregistrer la vidéo » pour la mettre dans Photos.</p>
+  <button id="btn-mac" type="button">Envoyer au Mac pour New Edit</button>
+  <p id="mac-aide">Choisissez AirDrop, puis votre Mac : la vidéo part avec le texte du script (pour les sous-titres).</p>
   <div class="rangee">
     <button id="btn-refaire" type="button">Refaire une prise</button>
     <button id="btn-fermer-prise" type="button">Fermer</button>
@@ -197,7 +204,7 @@ let scripts = store.get(K_SCRIPTS, null);
 if (!Array.isArray(scripts) || !scripts.length) scripts = [{ id: 'exemple', titre: 'Mode d’emploi', texte: EXEMPLE, maj: Date.now() }];
 let courantId = store.get(K_COURANT, scripts[0].id);
 if (!scripts.some(s => s.id === courantId)) courantId = scripts[0].id;
-const R = Object.assign({ vitesse: 12, taille: 48, marge: 6, miroir: false, decompte: 3, zone: 50, ui: 1, camera: false }, store.get(K_REG, {}));
+const R = Object.assign({ vitesse: 12, taille: 48, marge: 6, miroir: false, decompte: 3, zone: 50, ui: 1, camera: false, angle: 'large' }, store.get(K_REG, {}));
 const DECOMPTES = [0, 3, 5, 10];
 
 const courant = () => scripts.find(s => s.id === courantId);
@@ -310,6 +317,7 @@ function mise() {
   $('#v-val').textContent = R.vitesse; $('#t-val').textContent = R.taille;
   $('#m-val').textContent = R.marge + ' %'; $('#z-val').textContent = R.zone + ' %';
   $('#d-val').textContent = R.decompte ? R.decompte + ' s' : 'Aucun'; $('#u-val').textContent = Math.round(R.ui * 100) + ' %';
+  const an = R.angle === 'normal' ? 'Normal' : 'Large'; $('#a-val').textContent = an; $('#btn-angle2').textContent = an;
   $('#btn-cam').setAttribute('aria-pressed', !!flux); $('#btn-cam').textContent = flux ? 'Activée' : 'Caméra';
   appliquer();
 }
@@ -440,6 +448,7 @@ async function cameraOn(silencieux) {
     });
   } catch (e) { flux = null; if (!silencieux) montrerBloque(e); R.camera = false; sauverReg(); mise(); return false; }
   const v = $('#apercu'); v.srcObject = flux; v.play().catch(() => {});
+  await appliquerAngle();
   document.body.classList.add('cam'); R.camera = true; sauverReg(); mise(); return true;
 }
 function cameraOff() {
@@ -448,14 +457,64 @@ function cameraOff() {
 }
 $('#btn-cam').addEventListener('click', async () => { if (flux) { if (enRec()) return; cameraOff(); R.camera = false; sauverReg(); } else await cameraOn(false); mise(); });
 
+/* ----- Angle : Large (tout le champ de la caméra avant) ou Normal (plus serré) ----- */
+// Zoom de la caméra si le téléphone le permet ; sinon recadrage au centre (un peu moins net).
+const ZOOM_NORMAL = 1.3;
+let zoomNatif = false, recadre = null;
+async function appliquerAngle() {
+  zoomNatif = false;
+  const tr = flux && flux.getVideoTracks()[0];
+  try {
+    const c = tr && tr.getCapabilities ? tr.getCapabilities() : {};
+    if (c.zoom && c.zoom.max > c.zoom.min) {
+      const min = c.zoom.min, cible = R.angle === 'normal' ? Math.min(c.zoom.max, min < 1 ? 1 : min * ZOOM_NORMAL) : min;
+      await tr.applyConstraints({ advanced: [{ zoom: cible }] });
+      zoomNatif = true;
+    }
+  } catch (e) { zoomNatif = false; }
+  document.documentElement.style.setProperty('--zoom', !zoomNatif && R.angle === 'normal' ? ZOOM_NORMAL : 1);
+}
+async function basculerAngle() {
+  if (enRec()) return;
+  R.angle = R.angle === 'normal' ? 'large' : 'normal'; sauverReg();
+  if (flux) await appliquerAngle(); else document.documentElement.style.setProperty('--zoom', 1);
+  mise();
+}
+$('#btn-angle').addEventListener('click', basculerAngle);
+$('#btn-angle2').addEventListener('click', basculerAngle);
+function fluxPourRec() {
+  if (R.angle !== 'normal' || zoomNatif) return flux;
+  const v = $('#apercu'), W = v.videoWidth, H = v.videoHeight;
+  if (!W || !H || !HTMLCanvasElement.prototype.captureStream) return flux;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const cw = W / ZOOM_NORMAL, ch = H / ZOOM_NORMAL, sx = (W - cw) / 2, sy = (H - ch) / 2;
+  let actif = true;
+  const dessiner = () => {
+    if (!actif) return;
+    ctx.drawImage(v, sx, sy, cw, ch, 0, 0, W, H);
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(dessiner); else requestAnimationFrame(dessiner);
+  };
+  dessiner();
+  const cs = cv.captureStream(30);
+  flux.getAudioTracks().forEach(t => cs.addTrack(t));
+  recadre = { stop() { actif = false; cs.getVideoTracks().forEach(t => t.stop()); recadre = null; } };
+  return cs;
+}
+function telecharger(f) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
 function typeRec() {
   const c = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return c.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
 }
 function demarrerRec() {
   morceaux = []; recType = typeRec();
-  try { rec = new MediaRecorder(flux, recType ? { mimeType: recType, videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 } : {}); }
-  catch (e) { try { rec = new MediaRecorder(flux); } catch (e2) { montrerBloque(e2); return; } }
+  const source = fluxPourRec(); priseRecadree = source !== flux;
+  try { rec = new MediaRecorder(source, recType ? { mimeType: recType, videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 } : {}); }
+  catch (e) { try { rec = new MediaRecorder(source); } catch (e2) { if (recadre) recadre.stop(); montrerBloque(e2); return; } }
   rec.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
   rec.onstop = finRec;
   rec.start(1000); recDebut = Date.now();
@@ -468,7 +527,9 @@ function arreterRec() {
   if (rec && rec.state !== 'inactive') rec.stop();
   pause();
 }
+let priseRecadree = false;
 function finRec() {
+  if (recadre) recadre.stop();
   const type = (rec && rec.mimeType) || (morceaux[0] && morceaux[0].type) || recType || 'video/mp4';
   const blob = new Blob(morceaux, { type });
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -476,7 +537,8 @@ function finRec() {
   fichier = new File([blob], nom, { type }); garde = false;
   const v = $('#prise-video'); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob);
   const tr = flux && flux.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
-  $('#prise-info').textContent = `${fmtChrono((Date.now() - recDebut) / 1000)}, ${(blob.size / 1048576).toFixed(1)} Mo` + (st.width ? `, ${Math.min(st.width, st.height)} x ${Math.max(st.width, st.height)}` : '') + `, ${type.includes('mp4') ? 'MP4' : 'WebM'}`;
+  $('#prise-info').textContent = `${fmtChrono((Date.now() - recDebut) / 1000)}, ${(blob.size / 1048576).toFixed(1)} Mo` + (st.width ? `, ${Math.min(st.width, st.height)} x ${Math.max(st.width, st.height)}` : '') + `, ${type.includes('mp4') ? 'MP4' : 'WebM'}` + (R.angle === 'normal' ? (priseRecadree ? ', angle normal (recadré)' : ', angle normal') : ', grand angle');
+  $('#mac-aide').textContent = MAC_AIDE;
   $('#btn-refaire').textContent = 'Refaire une prise'; $('#btn-fermer-prise').textContent = 'Fermer';
   $('#f-prise').hidden = false;
 }
@@ -497,6 +559,23 @@ $('#btn-garder').addEventListener('click', async () => {
     document.body.appendChild(a); a.click(); a.remove(); garde = true;
     $('#prise-aide').textContent = 'Fichier envoyé dans Téléchargements : ' + fichier.name;
   } catch (e) { $('#prise-aide').textContent = 'Le navigateur refuse l’enregistrement du fichier.'; }
+});
+const MAC_AIDE = $('#mac-aide').textContent;
+$('#btn-mac').addEventListener('click', async () => {
+  if (!fichier) return;
+  const txt = new File([courant().texte || ''], fichier.name.replace(/\.\w+$/, '') + '-script.txt', { type: 'text/plain' });
+  const aide = $('#mac-aide');
+  for (const files of [[fichier, txt], [fichier]]) {
+    try {
+      if (navigator.canShare && navigator.canShare({ files })) {
+        await navigator.share({ files }); garde = true;
+        aide.textContent = files.length > 1 ? 'Envoyé. Sur le Mac, la vidéo et son script sont dans Téléchargements : lancez New Edit.' : 'Vidéo envoyée (le script n’a pas pu partir avec). Sur le Mac, elle est dans Téléchargements : lancez New Edit.';
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; aide.textContent = 'Envoi refusé par le téléphone. Réessayez.'; return; }
+  }
+  try { telecharger(fichier); telecharger(txt); garde = true; aide.textContent = 'Vidéo et script téléchargés : ' + fichier.name; }
+  catch (e) { aide.textContent = 'Le navigateur refuse l’envoi du fichier.'; }
 });
 const quitterPrise = (bouton, ensuite) => {
   if (!garde && !bouton.dataset.arme) { bouton.dataset.arme = '1'; bouton.textContent = 'Prise non gardée : confirmer'; setTimeout(() => { delete bouton.dataset.arme; }, 4000); return; }
