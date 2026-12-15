@@ -197,7 +197,7 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
   <p id="prise-micro"></p>
   <button id="btn-garder" class="prim" type="button">Enregistrer sur le téléphone</button>
   <p id="prise-aide">Sur iPhone, choisissez ensuite « Enregistrer la vidéo » pour la mettre dans Photos.</p>
-  <button id="btn-mac" type="button">Envoyer au Mac pour New Edit</button>
+  <button id="btn-mac" type="button">Envoyer au Mac pour le montage</button>
   <div id="mac-barre" hidden><div></div></div>
   <p id="mac-aide">Choisissez AirDrop, puis votre Mac : la vidéo part avec le texte du script (pour les sous-titres).</p>
   <button id="btn-airdrop" type="button" hidden>Envoyer plutôt par AirDrop</button>
@@ -726,7 +726,7 @@ function majMac() {
   aide.textContent = cleMac() ? MAC_AIDE_DIRECT : MAC_AIDE;
   $('#btn-airdrop').hidden = !cleMac();
   $('#mac-barre').hidden = true; $('#mac-barre>div').style.width = '0';
-  const b = $('#btn-mac'); b.disabled = false; b.textContent = 'Envoyer au Mac pour New Edit';
+  const b = $('#btn-mac'); b.disabled = false; b.textContent = 'Envoyer au Mac pour le montage';
 }
 async function adresseMac() {
   try { const t = localStorage.getItem('prompteur.mac.test'); if (t) return t; } catch (e) {}
@@ -782,7 +782,7 @@ async function envoiDirect() {
     await envoyerAuMac(base, cle, txt, n => montrer(fichier.size + n));
     garde = true; plein.style.width = '100%';
     b.textContent = 'Envoyée sur le Mac';
-    aide.className = 'bon'; aide.textContent = 'Arrivée sur le Mac : MARKO NEW, dossier Prises prompteur (' + nom + '), avec son script. Vous pouvez lancer New Edit.';
+    aide.className = 'bon'; aide.textContent = 'Arrivée sur le Mac : MARKO NEW, dossier Prises prompteur (' + nom + '), avec son script. Le montage ne part pas tout seul : dites à Claude « monte ma dernière prise ».';
   } catch (err) {
     b.disabled = false; b.textContent = 'Réessayer l’envoi au Mac'; barre.hidden = true;
     aide.className = 'mal'; aide.textContent = MAC_ERREURS[err && err.raison] || ('Envoi interrompu (' + ((err && err.raison) || 'erreur') + '). Réessayez, ou envoyez par AirDrop.');
@@ -795,7 +795,7 @@ async function envoiAirdrop() {
     try {
       if (navigator.canShare && navigator.canShare({ files })) {
         await navigator.share({ files }); garde = true;
-        aide.textContent = files.length > 1 ? 'Envoyé. Sur le Mac, la vidéo et son script arrivent dans MARKO NEW, dossier Prises prompteur : lancez New Edit.' : 'Vidéo envoyée (le script n’a pas pu partir avec). Elle arrive dans MARKO NEW, dossier Prises prompteur : lancez New Edit.';
+        aide.textContent = files.length > 1 ? 'Envoyé. Sur le Mac, la vidéo et son script arrivent dans MARKO NEW, dossier Prises prompteur . Le montage ne part pas tout seul : dites à Claude « monte ma dernière prise ».' : 'Vidéo envoyée (le script n’a pas pu partir avec). Elle arrive dans MARKO NEW, dossier Prises prompteur . Le montage ne part pas tout seul : dites à Claude « monte ma dernière prise ».';
         return;
       }
     } catch (e) { if (e && e.name === 'AbortError') return; aide.textContent = 'Envoi refusé par le téléphone. Réessayez.'; return; }
