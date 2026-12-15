@@ -95,6 +95,17 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
 .opt b{min-width:4.5rem;text-align:center;font-size:1.15rem}
 .opt button{min-width:3.4rem;font-size:1.5rem;padding:0 .6rem}
 .opt button.txt{font-size:1.05rem}
+#btn-micro,#btn-angle,#btn-miroir{min-width:0}
+#btn-reglages{flex:1.35 1 0;padding-inline:.2rem}
+#btn-micro small{display:block;font-size:.75em;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#liste-micros{display:grid;gap:.5rem}
+#liste-micros button{text-align:left;padding:.7rem 1rem;font-size:1.15rem;overflow-wrap:anywhere}
+#liste-micros button small{display:block;font-size:.85em;opacity:.85;font-weight:600}
+#niveau{height:1.6rem;border-radius:.8rem;background:#333;overflow:hidden}
+#niveau>div{height:100%;width:100%;background:#fff;transform-origin:0 50%;transform:scaleX(0)}
+#micro-etat.bon{color:#fff;font-weight:700}
+#micro-etat.mal{color:#ffb3a8;font-weight:700}
+#prise-micro.mal{color:#ffb3a8;font-weight:700}
 #prise-video{width:100%;max-height:52vh;background:#000;border-radius:12px}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
@@ -126,7 +137,7 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
   <video id="apercu" playsinline muted autoplay></video>
   <div id="vue"><div id="piste"></div></div>
   <div id="repere"></div>
-  <div id="etat"><span id="etat-rec" class="r" hidden>REC 0:00</span><span id="etat-pause">Pause</span></div>
+  <div id="etat"><span id="etat-rec" class="r" hidden>REC 0:00</span><span id="etat-micro" class="r" hidden>Micro coupé</span><span id="etat-pause">Pause</span></div>
   <div id="decompte" hidden></div>
   <div id="barre">
     <div class="ligne">
@@ -142,6 +153,7 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
     <div class="ligne">
       <button id="btn-miroir" type="button" aria-pressed="false">Miroir</button>
       <button id="btn-angle" type="button">Angle<small id="a-val">Large</small></button>
+      <button id="btn-micro" type="button">Micro<small id="mi-val">Auto</small></button>
       <button id="btn-reglages" type="button">Réglages</button>
     </div>
   </div>
@@ -154,6 +166,7 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
   <div class="opt"><span>Compte à rebours</span><button id="d-moins" type="button" aria-label="Moins long">−</button><b id="d-val"></b><button id="d-plus" type="button" aria-label="Plus long">+</button></div>
   <div class="opt"><span>Taille des boutons (Aa)</span><button id="u-moins" type="button" aria-label="Boutons plus petits">−</button><b id="u-val"></b><button id="u-plus" type="button" aria-label="Boutons plus grands">+</button></div>
   <div class="opt"><span>Angle de la caméra (Large = tout le champ, Normal = plus serré)</span><button id="btn-angle2" class="txt" type="button">Large</button></div>
+  <div class="opt"><span>Micro</span><button id="btn-micro2" class="txt" type="button">Choisir</button></div>
   <div class="opt"><span>Me voir à l'écran</span><button id="btn-cam" class="txt" type="button" aria-pressed="false">Caméra</button></div>
   <p>Tapez sur le texte pour mettre en pause ou reprendre. Glissez le texte du doigt pour avancer ou reculer.</p>
   <button id="f-reglages-ok" class="prim" type="button">Fermer</button>
@@ -167,10 +180,21 @@ body.miroir #repere{left:auto;right:0;border-width:14px 18px 14px 0;border-color
   <button id="f-bloque-ok" type="button">Compris</button>
 </div></div>
 
+<div id="f-micro" class="feuille" hidden><div>
+  <h3>Micro</h3>
+  <p id="micro-etat" role="status"></p>
+  <div id="niveau" aria-hidden="true"><div></div></div>
+  <p id="micro-aide">Parlez dans le micro : la barre doit bouger.</p>
+  <div id="liste-micros"></div>
+  <button id="btn-micro-chercher" type="button">Chercher à nouveau</button>
+  <button id="f-micro-ok" class="prim" type="button">Fermer</button>
+</div></div>
+
 <div id="f-prise" class="feuille" hidden><div>
   <h3>Prise terminée</h3>
   <video id="prise-video" playsinline controls></video>
   <p id="prise-info"></p>
+  <p id="prise-micro"></p>
   <button id="btn-garder" class="prim" type="button">Enregistrer sur le téléphone</button>
   <p id="prise-aide">Sur iPhone, choisissez ensuite « Enregistrer la vidéo » pour la mettre dans Photos.</p>
   <button id="btn-mac" type="button">Envoyer au Mac pour New Edit</button>
@@ -210,7 +234,7 @@ let scripts = store.get(K_SCRIPTS, null);
 if (!Array.isArray(scripts) || !scripts.length) scripts = [{ id: 'exemple', titre: 'Mode d’emploi', texte: EXEMPLE, maj: Date.now() }];
 let courantId = store.get(K_COURANT, scripts[0].id);
 if (!scripts.some(s => s.id === courantId)) courantId = scripts[0].id;
-const R = Object.assign({ vitesse: 12, taille: 48, marge: 6, miroir: false, decompte: 3, zone: 50, ui: 1, camera: false, angle: 'large' }, store.get(K_REG, {}));
+const R = Object.assign({ vitesse: 12, taille: 48, marge: 6, miroir: false, decompte: 3, zone: 50, ui: 1, camera: false, angle: 'large', micro: null }, store.get(K_REG, {}));
 const DECOMPTES = [0, 3, 5, 10];
 
 const courant = () => scripts.find(s => s.id === courantId);
@@ -324,6 +348,7 @@ function mise() {
   $('#m-val').textContent = R.marge + ' %'; $('#z-val').textContent = R.zone + ' %';
   $('#d-val').textContent = R.decompte ? R.decompte + ' s' : 'Aucun'; $('#u-val').textContent = Math.round(R.ui * 100) + ' %';
   const an = R.angle === 'normal' ? 'Normal' : 'Large'; $('#a-val').textContent = an; $('#btn-angle2').textContent = an;
+  $('#mi-val').textContent = R.micro ? R.micro.nom : 'Auto'; $('#btn-micro2').textContent = R.micro ? R.micro.nom : 'Auto';
   $('#btn-cam').setAttribute('aria-pressed', !!flux); $('#btn-cam').textContent = flux ? 'Activée' : 'Caméra';
   appliquer();
 }
@@ -417,7 +442,7 @@ $('#btn-script').addEventListener('click', fermerPrompteur);
 $('#btn-reglages').addEventListener('click', () => { pause(); $('#f-reglages').hidden = false; });
 $('#f-reglages-ok').addEventListener('click', () => { $('#f-reglages').hidden = true; mise(); });
 $('#f-bloque-ok').addEventListener('click', () => $('#f-bloque').hidden = true);
-document.querySelectorAll('.feuille').forEach(f => f.addEventListener('click', e => { if (e.target === f && f.id !== 'f-prise') { f.hidden = true; mise(); } }));
+document.querySelectorAll('.feuille').forEach(f => f.addEventListener('click', e => { if (e.target === f && f.id !== 'f-prise') { if (f.id === 'f-micro') fermerMicro(); else f.hidden = true; mise(); } }));
 window.addEventListener('resize', () => { if (!ecranP.hidden) { const r = offset / (finTexte() || 1); mise(); offset = r * finTexte(); appliquer(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && lecture) garderEcran(); });
 
@@ -459,13 +484,116 @@ async function cameraOn(silencieux) {
 // Micro ouvert seulement pendant la prise : tant qu'il est ouvert, l'iPhone envoie le son
 // dans l'écouteur (très bas) au lieu du haut-parleur. On le ferme dès la fin de la prise.
 let micro = null;
+let microNom = '', microCoupe = false;
+// Choix du micro : R.micro = null (automatique : le micro branché, sinon celui du téléphone) ou { id, nom }.
+const INTERNE = /iphone|ipad|built-?in|intégré|interne|internal|integrated|speakerphone|haut-parleur|earpiece|microphone du téléphone|^default|^par défaut/i;
+const SANS_FIL = /airpods|bluetooth|buds|\bhfp\b|hands-?free|mains libres/i;
+const listeMicros = async () => (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+const trouverMicro = l => R.micro ? (l.find(d => d.deviceId === R.micro.id) || l.find(d => d.label && d.label === R.micro.nom)) : l.find(d => d.label && !INTERNE.test(d.label) && !SANS_FIL.test(d.label));
+// Micro externe : son brut, sans l'anti-écho ni le réducteur de bruit du téléphone, qui l'abîment.
+const demandeMicro = d => {
+  const brut = d && d.label && !INTERNE.test(d.label) && !SANS_FIL.test(d.label);
+  const a = { echoCancellation: !brut, noiseSuppression: !brut };
+  if (brut) a.autoGainControl = false;
+  if (d) a.deviceId = { exact: d.deviceId };
+  return navigator.mediaDevices.getUserMedia({ audio: a });
+};
+const arreterFlux = f => { if (f) f.getTracks().forEach(t => t.stop()); };
+// Ouvre le bon micro. L'iPhone ne montre les micros branchés qu'une fois un premier micro ouvert :
+// on ouvre, on regarde la liste, puis on change si besoin.
+async function ouvrirBonMicro() {
+  let f = await demandeMicro(null);
+  try {
+    const liste = await listeMicros(), voulu = trouverMicro(liste);
+    if (R.micro && !voulu) { arreterFlux(f); return { flux: null, liste, absent: R.micro.nom }; }
+    const piste = f.getAudioTracks()[0], actuel = piste.getSettings ? piste.getSettings().deviceId : '';
+    if (voulu && (voulu.deviceId !== actuel || !INTERNE.test(voulu.label))) { arreterFlux(f); f = await demandeMicro(voulu); }
+    return { flux: f, liste, nom: f.getAudioTracks()[0].label || (voulu && voulu.label) || 'Micro du téléphone' };
+  } catch (e) { arreterFlux(f); throw e; }
+}
 async function microOn() {
   if (micro) return true;
-  try { micro = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); return true; }
-  catch (e) { micro = null; montrerBloque(e); return false; }
+  try {
+    const r = await ouvrirBonMicro();
+    if (!r.flux) { ouvrirMicro(); return false; }
+    micro = r.flux; microNom = r.nom; microCoupe = false;
+    micro.getAudioTracks()[0].addEventListener('ended', () => { microCoupe = true; if (enRec()) $('#etat-micro').hidden = false; });
+    return true;
+  } catch (e) { micro = null; if (e && e.name === 'NotAllowedError') montrerBloque(e); else ouvrirMicro(); return false; }
 }
+
+/* Feuille Micro : liste des micros et essai du son */
+let essai = null, essaiCtx = null, essaiRaf = 0, essaiNum = 0;
+function arreterEssai() {
+  essaiNum++; cancelAnimationFrame(essaiRaf); arreterFlux(essai); essai = null;
+  if (essaiCtx) { essaiCtx.close().catch(() => {}); essaiCtx = null; }
+  $('#niveau>div').style.transform = 'scaleX(0)';
+}
+function listerMicros(liste) {
+  const boite = $('#liste-micros'); boite.textContent = '';
+  const ligne = (nom, detail, choisi, valeur) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = nom; b.setAttribute('aria-pressed', choisi);
+    if (detail) { const p = document.createElement('small'); p.textContent = detail; b.appendChild(p); }
+    b.addEventListener('click', () => { R.micro = valeur; sauverReg(); mise(); essayerMicro(); });
+    boite.appendChild(b);
+  };
+  ligne('Automatique', 'Le micro branché, sinon celui du téléphone', !R.micro, null);
+  const choisi = R.micro && trouverMicro(liste);
+  liste.forEach((d, i) => ligne(d.label || 'Micro ' + (i + 1), SANS_FIL.test(d.label) ? 'Bluetooth : son de moins bonne qualité' : '', !!choisi && choisi.deviceId === d.deviceId, { id: d.deviceId, nom: d.label || 'Micro ' + (i + 1) }));
+  if (R.micro && !choisi) ligne(R.micro.nom, 'Pas branché', true, R.micro);
+}
+async function essayerMicro() {
+  arreterEssai(); const num = essaiNum, etat = $('#micro-etat');
+  etat.className = ''; etat.textContent = 'Recherche des micros…';
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let r;
+  try { r = await ouvrirBonMicro(); }
+  catch (e) {
+    if (num !== essaiNum) return;
+    etat.className = 'mal';
+    etat.textContent = e && e.name === 'NotAllowedError' ? 'Le téléphone a refusé le micro. Autorisez-le pour ce site, puis touchez « Chercher à nouveau ».' : 'Ce micro ne s’ouvre pas. Débranchez-le, rebranchez-le, puis touchez « Chercher à nouveau ».';
+    listerMicros(await listeMicros().catch(() => [])); return;
+  }
+  if (num !== essaiNum) { arreterFlux(r.flux); return; }
+  listerMicros(r.liste); derniersMicros = r.liste.map(d => d.label).join('|');
+  if (!r.flux) { etat.className = 'mal'; etat.textContent = '« ' + r.absent + ' » n’est pas branché. Branchez-le et touchez « Chercher à nouveau », ou choisissez un autre micro.'; return; }
+  essai = r.flux; etat.className = 'bon'; etat.textContent = 'Micro utilisé : ' + r.nom;
+  const externe = r.liste.some(d => d.label && !INTERNE.test(d.label));
+  $('#micro-aide').textContent = externe ? 'Parlez dans le micro : la barre doit bouger.' : 'Aucun autre micro trouvé. Branchez le récepteur, allumez le micro, puis touchez « Chercher à nouveau ».';
+  if (!AC) return;
+  essaiCtx = new AC(); essaiCtx.resume().catch(() => {});
+  const an = essaiCtx.createAnalyser(); an.fftSize = 1024; essaiCtx.createMediaStreamSource(essai).connect(an);
+  const t = new Uint8Array(an.fftSize), jauge = $('#niveau>div'); let haut = 0;
+  const lire = () => {
+    if (num !== essaiNum) return;
+    an.getByteTimeDomainData(t); let m = 0; for (const x of t) m = Math.max(m, Math.abs(x - 128) / 128);
+    haut = Math.max(m, haut * 0.9); jauge.style.transform = `scaleX(${Math.min(1, Math.sqrt(haut)).toFixed(3)})`;
+    essaiRaf = requestAnimationFrame(lire);
+  };
+  lire();
+}
+function ouvrirMicro() {
+  if (enRec()) return;
+  pause(); $('#f-reglages').hidden = true; $('#f-micro').hidden = false; essayerMicro();
+}
+function fermerMicro() { arreterEssai(); $('#f-micro').hidden = true; mise(); }
+if (camBloquee && LIEN_CAMERA) { $('#btn-micro').hidden = true; $('#btn-micro2').parentElement.hidden = true; }
+$('#btn-micro').addEventListener('click', ouvrirMicro);
+$('#btn-micro2').addEventListener('click', ouvrirMicro);
+$('#btn-micro-chercher').addEventListener('click', essayerMicro);
+$('#f-micro-ok').addEventListener('click', fermerMicro);
+let branchement = 0;
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', async () => {
+  if ($('#f-micro').hidden) return;
+  // On ne relance que si la liste a vraiment changé (ouvrir un micro peut aussi déclencher l'événement)
+  const n = ++branchement; await new Promise(ok => setTimeout(ok, 600));
+  if (n !== branchement || $('#f-micro').hidden) return;
+  const l = await listeMicros().catch(() => null); if (!l) return;
+  const noms = l.map(d => d.label).join('|'); if (noms !== derniersMicros) { derniersMicros = noms; essayerMicro(); }
+});
+let derniersMicros = '';
 function microOff() { if (micro) micro.getTracks().forEach(t => t.stop()); micro = null; }
-window.__etat = () => ({ micro, rec, fichier }); // pour le robot de test
+window.__etat = () => ({ micro, microNom, essai, rec, fichier }); // pour le robot de test
 function cameraOff() {
   microOff();
   if (flux) flux.getTracks().forEach(t => t.stop());
@@ -536,10 +664,10 @@ function demarrerRec() {
   rec.start(1000); recDebut = Date.now();
   const et = $('#etat-rec'); et.hidden = false; et.textContent = 'REC 0:00';
   recTimer = setInterval(() => et.textContent = 'REC ' + fmtChrono((Date.now() - recDebut) / 1000), 500);
-  $('#btn-filmer').textContent = 'Stop'; jouer();
+  $('#etat-micro').hidden = !microCoupe; $('#btn-filmer').textContent = 'Stop'; jouer();
 }
 function arreterRec() {
-  clearInterval(recTimer); $('#etat-rec').hidden = true; $('#btn-filmer').textContent = 'Filmer';
+  clearInterval(recTimer); $('#etat-rec').hidden = true; $('#etat-micro').hidden = true; $('#btn-filmer').textContent = 'Filmer';
   if (rec && rec.state !== 'inactive') rec.stop();
   pause();
 }
@@ -555,6 +683,8 @@ function finRec() {
   const v = $('#prise-video'); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob);
   const tr = flux && flux.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
   $('#prise-info').textContent = `${fmtChrono((Date.now() - recDebut) / 1000)}, ${(blob.size / 1048576).toFixed(1)} Mo` + (st.width ? `, ${Math.min(st.width, st.height)} x ${Math.max(st.width, st.height)}` : '') + `, ${type.includes('mp4') ? 'MP4' : 'WebM'}` + (R.angle === 'normal' ? (priseRecadree ? ', angle normal (recadré)' : ', angle normal') : ', grand angle');
+  const pm = $('#prise-micro'); pm.className = microCoupe ? 'mal' : '';
+  pm.textContent = microCoupe ? 'Attention : le micro « ' + microNom + ' » s’est coupé pendant la prise. Écoutez la fin avant de garder.' : 'Son : ' + microNom;
   majMac();
   $('#btn-refaire').textContent = 'Refaire une prise'; $('#btn-fermer-prise').textContent = 'Fermer';
   $('#f-prise').hidden = false;
